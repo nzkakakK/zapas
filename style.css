@@ -145,3 +145,5 @@ b.in, .move.in .val { color: var(--in); } b.out, .val.out, .move.out .val { colo
 .pick.in[aria-pressed=true] { border-color: var(--ziolo); background: #0d3a24; box-shadow: 0 0 20px rgb(20 201 108 / .25); }
 .pick.out[aria-pressed=true] { border-color: #d2601a; background: #3a1c0a; box-shadow: 0 0 20px rgb(210 96 26 / .28); }
 .stat.out .ring b { text-shadow: 0 0 26px rgb(240 122 42 / .6); }
+
+[hidden] { display: none !important; }

@@ -307,9 +307,10 @@ function useSheet(type) {
   const recent = real(type).sort((a, b) => b.ts - a.ts).find(u => list.some(x => x.id === u.itemId)), cur = recent ? recent.itemId : list[0].id;
   openSheet('Zapisz zużycie', `<form data-form="use">
     <div class="chips scroll">${[item(cur), ...list.filter(x => x.id !== cur)].map(it => `<label class="${it.type}"><input type="radio" name="source" value="${esc(it.id)}"${it.id === cur ? ' checked' : ''}><span>${mark(it.type)}${esc(label(it))}, ${g(left(it))}</span></label>`).join('')}</div>
+    <div class="chips fill" role="radiogroup" aria-label="Kiedy"><label><input type="radio" name="when" value="now" checked><span>Teraz</span></label><label><input type="radio" name="when" value="custom"><span>Inna data</span></label></div>
+    <label class="f" id="when" hidden><span>Data i godzina zużycia</span><input name="ts" type="datetime-local"></label>
     <div class="amounts num">${amounts(cur)}</div>
-    <div><label class="f"><span>Inna ilość (g)</span><input name="grams" inputmode="decimal" autocomplete="off" placeholder="np. 0,3"></label>
-    <label class="f"><span>Kiedy</span><input name="ts" type="datetime-local" value="${localInput(new Date())}"></label></div>
+    <label class="f"><span>Inna ilość (g)</span><input name="grams" inputmode="decimal" autocomplete="off" placeholder="np. 0,3"></label>
     <p class="err" role="alert"></p><button class="btn">Zapisz inną ilość</button></form>`);
 }
 function editUseSheet(u) {
@@ -383,11 +384,11 @@ function readTime(s) {
   return t;
 }
 function addUse(form, grams) {
-  const it = item(form.elements.source.value), ts = readTime(form.elements.ts.value);
+  const it = item(form.elements.source.value), ts = form.elements.when.value === 'now' ? Date.now() : readTime(form.elements.ts.value);
   if (ts == null) return;
   if (!(grams > 0)) return err('Podaj ilość większą od zera, np. 0,3.');
   if (grams > left(it)) return err(`Zostało tylko ${g(left(it))}. Jeśli masz więcej, popraw stan w zakładce Zapasy.`);
-  commit(() => db.uses.push({ id: uid(), itemId: it.id, ts, grams }), `Zapisano ${g(grams)}`);
+  commit(() => db.uses.push({ id: uid(), itemId: it.id, ts, grams }), `Zapisano ${g(grams)}${form.elements.when.value === 'now' ? '' : `, ${relDay(ts).toLowerCase()} ${time(ts)}`}`);
 }
 const acts = {
   tab: v => { tab = v; selected = null; histLimit = 60; render(true); scrollTo(0, 0); },
@@ -422,7 +423,12 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (b && !b.disabled) acts[b.dataset.act](b.dataset.v, b);
 });
-sheet.addEventListener('change', e => { if (e.target.name === 'source') $('.amounts').innerHTML = amounts(e.target.value); });
+sheet.addEventListener('change', e => {
+  if (e.target.name === 'when') {
+    const custom = e.target.value === 'custom', input = e.target.form.elements.ts;
+    $('#when').hidden = !custom;
+    if (custom && !input.value) input.value = localInput(new Date());
+  } if (e.target.name === 'source') $('.amounts').innerHTML = amounts(e.target.value); });
 sheet.addEventListener('input', () => { const e = $('#sheet .err'); if (e) e.textContent = ''; });
 sheet.addEventListener('submit', e => {
   e.preventDefault();
