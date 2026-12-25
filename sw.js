@@ -1,5 +1,5 @@
 // Po każdej zmianie plików aplikacji podbij numer wersji.
-const CACHE = 'zapas-v1';
+const CACHE = 'zapas-v2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
