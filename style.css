@@ -2,7 +2,7 @@
   color-scheme: dark;
   --bg: #040a07; --card: #0a1610; --raised: #12251b; --line: #1b3728;
   --ink: #e9fff2; --soft: #93b3a1; --cta: #2bf08a; --cta-ink: #02160b;
-  --ziolo: #14c96c; --hasz: #d4ff4f; --danger: #ff9d8a;
+  --ziolo: #14c96c; --hasz: #ece27a; --danger: #ff9d8a;
   --num: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }

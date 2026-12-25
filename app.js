@@ -35,12 +35,12 @@ const I = {
   close: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14'
 };
 
-/** Ikonka rodzaju: liść z siedmiu listków albo odłamana kostka z pieczęcią. */
+/** Ikonka rodzaju: liść z siedmiu listków (SVG) albo kawałki haszu (hasz.png). */
 const LEAF = [[0, 15, 2.5], [36, 13, 2.2], [-36, 13, 2.2], [72, 9.5, 1.8], [-72, 9.5, 1.8], [108, 5.5, 1.3], [-108, 5.5, 1.3]]
   .map(([a, l, w]) => `<path transform="translate(12 17) rotate(${a})" d="M0 0Q${w} ${-l * .5} 0 ${-l}Q${-w} ${-l * .5} 0 0Z"/>`).join('')
   + '<path d="M12 16.5Q12 20 13.2 22.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>';
-const BRICK = '<path d="M9.5 4L18 8.2L9.5 12.4L1 8.2Z"/><path opacity=".6" d="M1 9.5L9.1 13.5V18.2L1 14.2Z"/><path opacity=".35" d="M9.9 13.5L18 9.5V14.2L9.9 18.2Z"/><path d="M6 8.2L9.5 6.5M8.2 9.3L11.7 7.6M10.4 10.4L13.4 8.9" fill="none" stroke="var(--card)" stroke-width="1" stroke-linecap="round"/><path d="M18.6 15.6L22.6 17.4L19.4 19.2L15.6 17.5Z"/><path opacity=".5" d="M15.6 18.5L19.2 20.2L22.6 18.4V20L19.2 22L15.6 20.2Z"/>';
-const mark = type => `<svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${type === 'hasz' ? BRICK : LEAF}</svg>`;
+const mark = type => type === 'hasz' ? '<img class="mark" src="hasz.png" alt="">'
+  : `<svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${LEAF}</svg>`;
 
 /* ---------- Dane (wyłącznie localStorage tego urządzenia) ----------
    items: zakupy; uses: zużycie. Wpis z adj=true to korekta stanu, nieliczona w statystykach. */
@@ -248,7 +248,7 @@ function stats() {
 }
 const SHADES = {
   ziolo: ['#14c96c', '#9dffdc', '#0c7d5b', '#4be3e0', '#1f8f3f', '#35604c'],
-  hasz: ['#d4ff4f', '#8a9c1e', '#fff3a3', '#b8c92e', '#5f6b2a', '#4d5a48']
+  hasz: ['#ece27a', '#94803a', '#fff8d0', '#c4ad4e', '#66592c', '#57584a']
 };
 function donut(parts, total) {
   // Przerwa między wycinkami; bardzo małe wycinki zostają widoczne.
