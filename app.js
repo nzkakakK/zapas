@@ -136,13 +136,12 @@ function arc(radius, start, len, color, width) {
   return [[width + 14, .07], [width + 7, .16], [width, 1]].map(([w, o]) => `<circle class="arc" cx="120" cy="120" r="${radius}" fill="none" stroke="${color}" stroke-opacity="${o}" stroke-width="${w}" stroke-dasharray="${c * len} ${c}" stroke-dashoffset="${-c * start}" transform="rotate(-90 120 120)"/>`).join('');
 }
 const track = (radius, width) => `<circle cx="120" cy="120" r="${radius}" fill="none" stroke="var(--raised)" stroke-width="${width}"/>`;
-/** Pierścienie stanu: ile zostało z otwartych zakupów (zewnętrzny zioło, wewnętrzny hasz). */
+/** Koło stanu: długość łuku to udział rodzaju w łącznej liczbie gramów. */
 function levels(total) {
-  const rings = Object.keys(TYPES).map((t, i) => {
-    const list = active(t), all = sum(list, x => x.grams), l = sum(list, x => left(x)), rad = 104 - i * 20;
-    return track(rad, 12) + (l ? arc(rad, 0, Math.min(1, l / all), `var(--${t})`, 12) : '');
-  }).join('');
-  return `<div class="ring"><svg viewBox="0 0 240 240" aria-hidden="true">${rings}</svg><div class="mid"><span class="soft">Masz</span><b>${bigNum(total)}</b></div></div>`;
+  const parts = Object.keys(TYPES).map(t => ({ t, v: sum(active(t), x => left(x)) })).filter(p => p.v);
+  const gap = parts.length > 1 ? .008 : 0; let at = 0;
+  const arcs = parts.map(p => { const f = p.v / total, h = arc(94, at + gap / 2, Math.max(.004, f - gap), `var(--${p.t})`, 26); at += f; return h; }).join('');
+  return `<div class="ring"><svg viewBox="0 0 240 240" aria-hidden="true">${arcs || track(94, 26)}</svg><div class="mid"><span class="soft">Masz</span><b>${bigNum(total)}</b></div></div>`;
 }
 function jar(type) {
   const list = active(type), l = sum(list, x => left(x)), all = sum(list, x => x.grams), p = pace(type);
