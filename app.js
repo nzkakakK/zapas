@@ -35,6 +35,13 @@ const I = {
   close: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14'
 };
 
+/** Ikonka rodzaju: liść z siedmiu listków albo odłamana kostka z pieczęcią. */
+const LEAF = [[0, 15, 2.5], [36, 13, 2.2], [-36, 13, 2.2], [72, 9.5, 1.8], [-72, 9.5, 1.8], [108, 5.5, 1.3], [-108, 5.5, 1.3]]
+  .map(([a, l, w]) => `<path transform="translate(12 17) rotate(${a})" d="M0 0Q${w} ${-l * .5} 0 ${-l}Q${-w} ${-l * .5} 0 0Z"/>`).join('')
+  + '<path d="M12 16.5Q12 20 13.2 22.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>';
+const BRICK = '<path d="M9.5 4L18 8.2L9.5 12.4L1 8.2Z"/><path opacity=".6" d="M1 9.5L9.1 13.5V18.2L1 14.2Z"/><path opacity=".35" d="M9.9 13.5L18 9.5V14.2L9.9 18.2Z"/><path d="M6 8.2L9.5 6.5M8.2 9.3L11.7 7.6M10.4 10.4L13.4 8.9" fill="none" stroke="var(--card)" stroke-width="1" stroke-linecap="round"/><path d="M18.6 15.6L22.6 17.4L19.4 19.2L15.6 17.5Z"/><path opacity=".5" d="M15.6 18.5L19.2 20.2L22.6 18.4V20L19.2 22L15.6 20.2Z"/>';
+const mark = type => `<svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${type === 'hasz' ? BRICK : LEAF}</svg>`;
+
 /* ---------- Dane (wyłącznie localStorage tego urządzenia) ----------
    items: zakupy; uses: zużycie. Wpis z adj=true to korekta stanu, nieliczona w statystykach. */
 function clean(raw) {
@@ -139,14 +146,14 @@ function levels(total) {
 }
 function jar(type) {
   const list = active(type), l = sum(list, x => left(x)), all = sum(list, x => x.grams), p = pace(type);
-  return `<button class="jar ${type}" data-act="jar" data-v="${type}"><span><i class="dot"></i>${TYPES[type]}</span><strong>${g(l)}</strong>
+  return `<button class="jar ${type}" data-act="jar" data-v="${type}"><span>${mark(type)}${TYPES[type]}</span><strong>${g(l)}</strong>
     <span class="soft">${l ? `z ${g(all)}${p > 0 ? `, ok. ${days(Math.max(1, Math.round(l / p)))}` : ''}` : 'Dodaj zakup'}</span></button>`;
 }
 function stock() {
   const card = it => {
     const l = left(it);
     return `<button class="card item ${it.type}" data-act="buy" data-v="${esc(it.id)}">
-      <span class="line"><span class="name"><i class="dot"></i>${esc(label(it))}</span><span class="num name">${g(l)}</span></span>
+      <span class="line"><span class="name">${mark(it.type)}${esc(label(it))}</span><span class="num name">${g(l)}</span></span>
       <div class="meter"><i style="width:${Math.max(0, Math.min(100, l / it.grams * 100))}%"></i></div>
       <span class="line soft"><span>${TYPES[it.type]}, ${fmt(keyDate(it.date), { day: 'numeric', month: 'short', year: 'numeric' })}</span><span>z ${g(it.grams)}</span></span>
       ${it.price != null ? `<span class="soft">${zl(it.price)}, czyli ${zl(Math.round(it.price / it.grams * 100) / 100)} za gram</span>` : ''}</button>`;
@@ -161,11 +168,11 @@ function stock() {
 }
 function useRow(u, withDay) {
   const it = item(u.itemId);
-  return `<button class="row ${it.type}" data-act="edituse" data-v="${esc(u.id)}"><i class="dot"></i><span class="grow"><span>${esc(label(it))}</span><span class="soft">${withDay ? relDay(u.ts) + ', ' : ''}${time(u.ts)}${u.adj ? ', korekta stanu' : ''}</span></span><span class="val num">${u.adj ? (u.grams > 0 ? '−' : '+') : ''}${g(Math.abs(u.grams))}</span></button>`;
+  return `<button class="row ${it.type}" data-act="edituse" data-v="${esc(u.id)}">${mark(it.type)}<span class="grow"><span>${esc(label(it))}</span><span class="soft">${withDay ? relDay(u.ts) + ', ' : ''}${time(u.ts)}${u.adj ? ', korekta stanu' : ''}</span></span><span class="val num">${u.adj ? (u.grams > 0 ? '−' : '+') : ''}${g(Math.abs(u.grams))}</span></button>`;
 }
 function historyView() {
   const all = [...db.uses.map(u => ({ t: u.ts, d: dayKey(u.ts), h: () => useRow(u) })),
-    ...db.items.map(it => ({ t: +keyDate(it.date), d: it.date, h: () => `<button class="row ${it.type}" data-act="buy" data-v="${esc(it.id)}"><i class="dot"></i><span class="grow"><span>${esc(label(it))}</span><span class="soft">Zakup${it.price != null ? ', ' + zl(it.price) : ''}</span></span><span class="val num">+${g(it.grams)}</span></button>` }))]
+    ...db.items.map(it => ({ t: +keyDate(it.date), d: it.date, h: () => `<button class="row ${it.type}" data-act="buy" data-v="${esc(it.id)}">${mark(it.type)}<span class="grow"><span>${esc(label(it))}</span><span class="soft">Zakup${it.price != null ? ', ' + zl(it.price) : ''}</span></span><span class="val num">+${g(it.grams)}</span></button>` }))]
     .sort((a, b) => b.t - a.t);
   const groups = new Map();
   all.slice(0, histLimit).forEach(e => groups.set(e.d, [...(groups.get(e.d) || []), e]));
@@ -213,7 +220,7 @@ function stats() {
   if (selected != null && selected >= data.length) selected = null;
   // Koło: bez filtra podział na rodzaje, z filtrem podział na odmiany (najwyżej 5 i „Inne”).
   let parts;
-  if (!filter) parts = types.map(t => ({ name: TYPES[t], color: `var(--${t})`, v: sum(uses.filter(u => item(u.itemId).type === t), u => u.grams) })).filter(x => x.v);
+  if (!filter) parts = types.map(t => ({ type: t, name: TYPES[t], color: `var(--${t})`, v: sum(uses.filter(u => item(u.itemId).type === t), u => u.grams) })).filter(x => x.v);
   else {
     const by = new Map(); uses.forEach(u => { const k = item(u.itemId).name || 'Bez nazwy'; by.set(k, (by.get(k) || 0) + u.grams); });
     const all = [...by].sort((a, b) => b[1] - a[1]), top = all.length > 6 ? [...all.slice(0, 5), ['Inne', sum(all.slice(5), x => x[1])]] : all;
@@ -228,7 +235,7 @@ function stats() {
   <div class="card">${used ? `${donut(parts, used)}<p class="soft center">${delta}</p></div>
   <div class="card"><strong>${{ day: 'Dzień po dniu', month: 'Miesiąc po miesiącu', year: 'Rok po roku' }[r.unit]}</strong>
     ${chart(data, types, r.unit)}
-    ${types.length > 1 ? `<div class="legend">${types.map(t => `<span class="${t}"><i class="dot"></i>${TYPES[t]}</span>`).join('')}</div>` : ''}
+    ${types.length > 1 ? `<div class="legend">${types.map(t => `<span class="${t}">${mark(t)}${TYPES[t]}</span>`).join('')}</div>` : ''}
     <p class="read" aria-live="polite">${sel ? `<strong style="color:var(--ink)">${bucketName(sel.a, r.unit)}: ${g(sum(sel.v, x => x))}</strong>${types.length > 1 ? `<br>${types.map((t, i) => `${TYPES[t]} ${g(sel.v[i])}`).join(', ')}` : ''}` : 'Dotknij słupka, żeby zobaczyć szczegóły.'}</p>
     <details><summary>Pokaż tabelę</summary><table><tr><th>Okres</th>${types.map(t => `<th>${TYPES[t]}</th>`).join('')}</tr>${data.filter(d => sum(d.v, x => x)).reverse().map(d => `<tr><td>${bucketName(d.a, r.unit)}</td>${d.v.map(v => `<td>${g(v)}</td>`).join('')}</tr>`).join('')}</table></details>`
     : `<div class="ring"><svg viewBox="0 0 240 240" aria-hidden="true">${track(94, 26)}</svg><div class="mid"><b class="big">${bigNum(0)}</b></div></div><p class="soft center">Brak zużycia w tym okresie.</p>`}</div>
@@ -249,7 +256,7 @@ function donut(parts, total) {
   const arcs = parts.map(p => { const f = p.v / total, h = arc(94, at + gap / 2, Math.max(.004, f - gap), p.color, 26); at += f; return h; }).join('');
   const pct = v => { const n = Math.round(v / total * 100); return n ? n + '%' : '<1%'; };
   return `<div class="ring"><svg viewBox="0 0 240 240" role="img" aria-label="Podział zużycia. Wartości są na liście poniżej.">${arcs}</svg><div class="mid"><span class="soft">Zużycie</span><b class="big">${bigNum(total)}</b></div></div>
-    <div class="parts">${parts.map(p => `<div><i class="dot" style="--c:${p.color}"></i><span class="grow">${esc(p.name)}</span><span class="soft num">${g(p.v)}</span><b class="num">${pct(p.v)}</b></div>`).join('')}</div>`;
+    <div class="parts">${parts.map(p => `<div class="${p.type || ''}">${p.type ? mark(p.type) : `<i class="dot" style="--c:${p.color}"></i>`}<span class="grow">${esc(p.name)}</span><span class="soft num">${g(p.v)}</span><b class="num">${pct(p.v)}</b></div>`).join('')}</div>`;
 }
 function chart(data, types, unit) {
   const W = 340, H = 180, L = 34, B = 22, T = 10, ph = H - B - T, max = Math.max(...data.map(d => sum(d.v, x => x)));
@@ -293,7 +300,7 @@ function useSheet(type) {
   const list = active(type); if (!list.length) return buySheet(null, type);
   const recent = real(type).sort((a, b) => b.ts - a.ts).find(u => list.some(x => x.id === u.itemId)), cur = recent ? recent.itemId : list[0].id;
   openSheet('Zapisz zużycie', `<form data-form="use">
-    <div class="chips scroll">${[item(cur), ...list.filter(x => x.id !== cur)].map(it => `<label class="${it.type}"><input type="radio" name="source" value="${esc(it.id)}"${it.id === cur ? ' checked' : ''}><span><i class="dot"></i>${esc(label(it))}, ${g(left(it))}</span></label>`).join('')}</div>
+    <div class="chips scroll">${[item(cur), ...list.filter(x => x.id !== cur)].map(it => `<label class="${it.type}"><input type="radio" name="source" value="${esc(it.id)}"${it.id === cur ? ' checked' : ''}><span>${mark(it.type)}${esc(label(it))}, ${g(left(it))}</span></label>`).join('')}</div>
     <div class="amounts num">${amounts(cur)}</div>
     <div><label class="f"><span>Inna ilość (g)</span><input name="grams" inputmode="decimal" autocomplete="off" placeholder="np. 0,3"></label>
     <label class="f"><span>Kiedy</span><input name="ts" type="datetime-local" value="${localInput(new Date())}"></label></div>
@@ -312,7 +319,7 @@ function buySheet(it, type) {
   const v = it || { type: type || (db.items.length ? db.items[db.items.length - 1].type : 'ziolo'), name: '', date: dayKey(new Date()), grams: '', price: null };
   const n = x => x == null ? '' : String(x).replace('.', ',');
   openSheet(it ? 'Szczegóły zakupu' : 'Nowy zakup', `<form data-form="buy"${it ? ` data-id="${esc(it.id)}"` : ''}>
-    <div class="chips fill">${Object.entries(TYPES).map(([k, t]) => `<label class="${k}"><input type="radio" name="type" value="${k}"${k === v.type ? ' checked' : ''}><span><i class="dot"></i>${t}</span></label>`).join('')}</div>
+    <div class="chips fill">${Object.entries(TYPES).map(([k, t]) => `<label class="${k}"><input type="radio" name="type" value="${k}"${k === v.type ? ' checked' : ''}><span>${mark(k)}${t}</span></label>`).join('')}</div>
     <div class="two"><label class="f"><span>Ilość (g)</span><input name="grams" inputmode="decimal" autocomplete="off" placeholder="np. 5" value="${n(v.grams)}"></label>
     <label class="f"><span>Cena całości (zł)</span><input name="price" inputmode="decimal" autocomplete="off" placeholder="opcjonalnie" value="${n(v.price)}"></label></div>
     <label class="f"><span>Nazwa lub odmiana</span><input name="name" maxlength="60" autocomplete="off" placeholder="opcjonalnie" value="${esc(v.name)}"></label>
