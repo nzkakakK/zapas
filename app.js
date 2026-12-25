@@ -99,7 +99,7 @@ function pace(type) {
 }
 
 /* ---------- Widoki ---------- */
-let tab = 'home', period = 'month', filter = '', selected = null, histLimit = 60;
+let tab = 'home', period = 'month', filter = '', mode = 'out', histFilter = '', selected = null, histLimit = 60;
 const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
@@ -124,7 +124,7 @@ function home() {
   <div class="hero">${levels(total)}<p class="soft">${est}</p></div>
   <div class="jars">${Object.keys(TYPES).map(jar).join('')}</div>
   ${last ? `<h2>Ostatnio</h2><div class="list">
-    <div class="row"><span class="grow">Dzisiaj</span><span class="val num">${g(today)}</span></div>
+    <div class="row"><span class="grow">Zużyte dzisiaj</span><span class="val num${today ? ' out' : ''}">${today ? '−' : ''}${g(today)}</span></div>
     ${useRow(last, true)}</div>` : ''}
   ${needBackup ? `<div class="note" style="margin-top:16px">Dane są tylko w tym telefonie. Warto zrobić kopię zapasową.<br><button class="btn" style="margin-top:12px" data-act="export">Zapisz kopię</button></div>` : ''}
   <div class="cta"><div>${total ? `<button class="btn add" data-act="buy">${icon(I.plus)}Zakup</button><button class="btn main" data-act="use">Zapisz zużycie</button>` : '<button class="btn main" data-act="buy">Dodaj zakup</button>'}</div></div>`;
@@ -165,20 +165,26 @@ function stock() {
   ${off.length ? `<details><summary>Zużyte (${off.length})</summary>${off.map(card).join('')}</details>` : ''}
   <div class="cta"><div><button class="btn main" data-act="buy">Dodaj zakup</button></div></div>`;
 }
-function useRow(u, withDay) {
-  const it = item(u.itemId);
-  return `<button class="row ${it.type}" data-act="edituse" data-v="${esc(u.id)}">${mark(it.type)}<span class="grow"><span>${esc(label(it))}</span><span class="soft">${withDay ? relDay(u.ts) + ', ' : ''}${time(u.ts)}${u.adj ? ', korekta stanu' : ''}</span></span><span class="val num">${u.adj ? (u.grams > 0 ? '−' : '+') : ''}${g(Math.abs(u.grams))}</span></button>`;
+/** Wiersz ruchu: zakup zielony z plusem, zużycie pomarańczowe z minusem, korekta neutralna. */
+function moveRow(kind, act, id, it, info, grams) {
+  const sign = kind === 'in' || grams < 0 ? '+' : '−';
+  return `<button class="row move ${kind} ${it.type}" data-act="${act}" data-v="${esc(id)}">${mark(it.type)}<span class="grow"><span>${esc(label(it))}</span><span class="soft">${info}</span></span><span class="val num">${sign}${g(Math.abs(grams))}</span></button>`;
 }
+const useRow = (u, withDay) => moveRow(u.adj ? 'adj' : 'out', 'edituse', u.id, item(u.itemId), `${u.adj ? 'Korekta stanu' : 'Zużycie'}, ${withDay ? relDay(u.ts).toLowerCase() + ' ' : ''}${time(u.ts)}`, u.grams);
+const buyRow = it => moveRow('in', 'buy', it.id, it, `Zakup${it.price != null ? ', ' + zl(it.price) : ''}`, it.grams);
+const seg = (act, opts, cur, aria) => `<div class="seg" role="group" aria-label="${aria}">${opts.map(([k, t]) => `<button data-act="${act}" data-v="${k}" aria-pressed="${k === cur}">${t}</button>`).join('')}</div>`;
 function historyView() {
-  const all = [...db.uses.map(u => ({ t: u.ts, d: dayKey(u.ts), h: () => useRow(u) })),
-    ...db.items.map(it => ({ t: +keyDate(it.date), d: it.date, h: () => `<button class="row ${it.type}" data-act="buy" data-v="${esc(it.id)}">${mark(it.type)}<span class="grow"><span>${esc(label(it))}</span><span class="soft">Zakup${it.price != null ? ', ' + zl(it.price) : ''}</span></span><span class="val num">+${g(it.grams)}</span></button>` }))]
+  const all = [...(histFilter === 'in' ? [] : db.uses.filter(u => !histFilter || !u.adj).map(u => ({ t: u.ts, d: dayKey(u.ts), out: u.adj ? 0 : u.grams, in: 0, h: () => useRow(u) }))),
+    ...(histFilter === 'out' ? [] : db.items.map(it => ({ t: +keyDate(it.date), d: it.date, out: 0, in: it.grams, h: () => buyRow(it) })))]
     .sort((a, b) => b.t - a.t);
-  const groups = new Map();
+  const totals = new Map(), groups = new Map();
+  all.forEach(e => { const t = totals.get(e.d) || { in: 0, out: 0 }; t.in += e.in; t.out += e.out; totals.set(e.d, t); });
   all.slice(0, histLimit).forEach(e => groups.set(e.d, [...(groups.get(e.d) || []), e]));
-  return `<div class="top"><h1>Historia</h1></div>` + (all.length
-    ? [...groups].map(([d, l]) => `<h2 class="cap">${relDay(keyDate(d))}</h2><div class="list">${l.map(e => e.h()).join('')}</div>`).join('')
+  const head = d => { const t = totals.get(d); return `<div class="day"><h2 class="cap">${relDay(keyDate(d))}</h2><span class="num">${t.in ? `<b class="in">+${g(t.in)}</b>` : ''}${t.out ? `<b class="out">−${g(t.out)}</b>` : ''}</span></div>`; };
+  return `<div class="top"><h1>Historia</h1></div>${seg('histfilter', [['', 'Wszystko'], ['in', 'Zakupy'], ['out', 'Zużycie']], histFilter, 'Co pokazać')}` + (all.length
+    ? [...groups].map(([d, l]) => `${head(d)}<div class="list">${l.map(e => e.h()).join('')}</div>`).join('')
       + (all.length > histLimit ? '<button class="btn" style="margin-top:20px" data-act="more">Pokaż starsze</button>' : '')
-    : '<div class="empty-state"><strong>Historia jest pusta</strong><p class="soft">Zakupy i zużycie pojawią się tutaj.</p></div>');
+    : `<div class="empty-state"><strong>${histFilter === 'in' ? 'Brak zakupów' : histFilter === 'out' ? 'Brak zużycia' : 'Historia jest pusta'}</strong><p class="soft">Nowe wpisy pojawią się tutaj.</p></div>`);
 }
 
 /* ---------- Statystyki ---------- */
@@ -201,63 +207,64 @@ function range() {
 const bucketName = (d, unit) => unit === 'day' ? fmt(d, { weekday: 'short', day: 'numeric', month: 'long' }) : unit === 'month' ? fmt(d, { month: 'long', year: 'numeric' }) : String(d.getFullYear());
 
 function stats() {
-  const r = range(), first = firstDay(filter), end = addDays(day0(new Date()), 1);
-  const within = (l, a, b) => l.filter(u => u.ts >= +a && u.ts < +b);
-  const uses = within(real(filter), r.from, end), used = sum(uses, u => u.grams);
-  const buys = db.items.filter(x => (!filter || x.type === filter) && keyDate(x.date) >= r.from && keyDate(x.date) < end);
-  const priced = buys.filter(x => x.price != null), spent = sum(priced, x => x.price);
+  const r = range(), first = firstDay(filter), end = addDays(day0(new Date()), 1), buying = mode === 'in';
+  const within = (l, a, b) => l.filter(e => e.ts >= +a && e.ts < +b), grams = l => round(sum(l, e => e.grams));
+  const usesAll = real(filter).map(u => ({ ts: u.ts, grams: u.grams, type: item(u.itemId).type, name: item(u.itemId).name }));
+  const buysAll = db.items.filter(x => !filter || x.type === filter).map(x => ({ ts: +keyDate(x.date), grams: x.grams, type: x.type, name: x.name, price: x.price }));
+  const uses = within(usesAll, r.from, end), buys = within(buysAll, r.from, end);
+  const list = buying ? buys : uses, total = grams(list), color = SHADES[mode];
   const from = first && first > r.from ? first : r.from, n = first ? Math.max(1, dayDiff(from, end)) : 0;
-  const usedDays = new Set(uses.map(u => dayKey(u.ts))).size;
   let delta = '';
   if (r.prev) {
-    const before = sum(within(real(filter), ...r.prev), u => u.grams);
+    const before = grams(within(buying ? buysAll : usesAll, ...r.prev));
     if (!first || first > r.prev[0] || !before) delta = 'Brak pełnych danych z poprzedniego okresu.';
-    else { const d = Math.round((used / before - 1) * 100); delta = d === 0 ? 'Tyle samo co w poprzednim okresie.' : `O ${Math.abs(d)}% ${d < 0 ? 'mniej' : 'więcej'} niż w poprzednim okresie (${g(before)}).`; }
+    else { const d = Math.round((total / before - 1) * 100); delta = d === 0 ? 'Tyle samo co w poprzednim okresie.' : `O ${Math.abs(d)}% ${d < 0 ? 'mniej' : 'więcej'} niż w poprzednim okresie (${g(before)}).`; }
   }
   const types = filter ? [filter] : Object.keys(TYPES);
-  const data = r.buckets.map(([a, b]) => { const l = within(uses, a, b); return { a, v: types.map(t => round(sum(l.filter(u => item(u.itemId).type === t), u => u.grams))) }; });
+  const data = r.buckets.map(([a, b]) => { const l = within(list, a, b); return { a, v: types.map(t => grams(l.filter(e => e.type === t))) }; });
   if (selected != null && selected >= data.length) selected = null;
   // Koło: bez filtra podział na rodzaje, z filtrem podział na odmiany (najwyżej 5 i „Inne”).
   let parts;
-  if (!filter) parts = types.map(t => ({ type: t, name: TYPES[t], color: `var(--${t})`, v: sum(uses.filter(u => item(u.itemId).type === t), u => u.grams) })).filter(x => x.v);
+  if (!filter) parts = types.map((t, i) => ({ name: TYPES[t], color: color[i], v: grams(list.filter(e => e.type === t)) })).filter(x => x.v);
   else {
-    const by = new Map(); uses.forEach(u => { const k = item(u.itemId).name || 'Bez nazwy'; by.set(k, (by.get(k) || 0) + u.grams); });
+    const by = new Map(); list.forEach(e => { const k = e.name || 'Bez nazwy'; by.set(k, (by.get(k) || 0) + e.grams); });
     const all = [...by].sort((a, b) => b[1] - a[1]), top = all.length > 6 ? [...all.slice(0, 5), ['Inne', sum(all.slice(5), x => x[1])]] : all;
-    parts = top.map(([name, v], i) => ({ name, v, color: SHADES[filter][i] }));
+    parts = top.map(([name, v], i) => ({ name, v, color: color[i] }));
   }
   const tile = (t, v, s = '') => `<div class="card"><span class="soft">${t}</span><b>${v}</b><span class="soft">${s}</span></div>`;
-  const seg = (act, opts, cur, aria) => `<div class="seg" role="group" aria-label="${aria}">${opts.map(([k, t]) => `<button data-act="${act}" data-v="${k}" aria-pressed="${k === cur}">${t}</button>`).join('')}</div>`;
-  const sel = selected != null && data[selected];
+  const pick = (k, t, sign, v) => `<button class="pick ${k}" data-act="mode" data-v="${k}" aria-pressed="${k === mode}"><span>${t}</span><b class="num">${v ? sign : ''}${g(v)}</b></button>`;
+  const priced = buys.filter(x => x.price != null), spent = sum(priced, x => x.price), usedDays = new Set(uses.map(u => dayKey(u.ts))).size;
+  const ofDays = n ? `z ${n === 1 ? '1 dnia' : n + ' dni'}` : '', sel = selected != null && data[selected], what = buying ? 'Zakupy' : 'Zużycie';
   return `<div class="top"><h1>Statystyki</h1></div>
   ${seg('period', Object.entries(PERIODS), period, 'Okres')}
   ${seg('filter', [['', 'Razem'], ...Object.entries(TYPES)], filter, 'Rodzaj')}
-  <div class="card">${used ? `${donut(parts, used)}<p class="soft center">${delta}</p></div>
-  <div class="card"><strong>${{ day: 'Dzień po dniu', month: 'Miesiąc po miesiącu', year: 'Rok po roku' }[r.unit]}</strong>
-    ${chart(data, types, r.unit)}
-    ${types.length > 1 ? `<div class="legend">${types.map(t => `<span class="${t}">${mark(t)}${TYPES[t]}</span>`).join('')}</div>` : ''}
-    <p class="read" aria-live="polite">${sel ? `<strong style="color:var(--ink)">${bucketName(sel.a, r.unit)}: ${g(sum(sel.v, x => x))}</strong>${types.length > 1 ? `<br>${types.map((t, i) => `${TYPES[t]} ${g(sel.v[i])}`).join(', ')}` : ''}` : 'Dotknij słupka, żeby zobaczyć szczegóły.'}</p>
-    <details><summary>Pokaż tabelę</summary><table><tr><th>Okres</th>${types.map(t => `<th>${TYPES[t]}</th>`).join('')}</tr>${data.filter(d => sum(d.v, x => x)).reverse().map(d => `<tr><td>${bucketName(d.a, r.unit)}</td>${d.v.map(v => `<td>${g(v)}</td>`).join('')}</tr>`).join('')}</table></details>`
-    : `<div class="ring"><svg viewBox="0 0 240 240" aria-hidden="true">${track(94, 26)}</svg><div class="mid"><b class="big">${bigNum(0)}</b></div></div><p class="soft center">Brak zużycia w tym okresie.</p>`}</div>
-  <div class="tiles">
-    ${tile('Średnio dziennie', n ? g(used / n) : '–', n ? `z ${n === 1 ? '1 dnia' : n + ' dni'}` : '')}
-    ${tile('Dni przerwy', n ? n - usedDays : '–', n ? `z ${n === 1 ? '1 dnia' : n + ' dni'}` : '')}
-    ${tile('Wydatki', zl(spent), `zakupy: ${buys.length}`)}
-    ${tile('Średnio za gram', priced.length ? zl(Math.round(spent / sum(priced, x => x.grams) * 100) / 100) : '–', priced.length < buys.length ? 'część zakupów bez ceny' : '')}
-  </div>`;
+  <div class="picks" role="group" aria-label="Co pokazać na wykresach">${pick('out', 'Zużyto', '−', grams(uses))}${pick('in', 'Kupiono', '+', grams(buys))}</div>
+  <div class="stat ${mode}">
+  <div class="card">${total ? `${donut(parts, total, buying ? 'Kupiono' : 'Zużyto')}<p class="soft center">${delta}</p></div>
+  <div class="card"><strong>${what} ${{ day: 'dzień po dniu', month: 'miesiąc po miesiącu', year: 'rok po roku' }[r.unit]}</strong>
+    ${chart(data, types.map((t, i) => color[i]), r.unit, what)}
+    ${types.length > 1 ? `<div class="legend">${types.map((t, i) => `<span style="--c:${color[i]}"><i class="dot"></i>${TYPES[t]}</span>`).join('')}</div>` : ''}
+    <p class="read" aria-live="polite">${sel ? `<strong style="color:var(--ink)">${bucketName(sel.a, r.unit)}: ${buying ? 'kupiono' : 'zużyto'} ${g(sum(sel.v, x => x))}</strong>${types.length > 1 ? `<br>${types.map((t, i) => `${TYPES[t]} ${g(sel.v[i])}`).join(', ')}` : ''}` : 'Dotknij słupka, żeby zobaczyć szczegóły.'}</p>
+    <details><summary>Pokaż tabelę</summary><table><tr><th>${what}</th>${types.map(t => `<th>${TYPES[t]}</th>`).join('')}</tr>${data.filter(d => sum(d.v, x => x)).reverse().map(d => `<tr><td>${bucketName(d.a, r.unit)}</td>${d.v.map(v => `<td>${g(v)}</td>`).join('')}</tr>`).join('')}</table></details>`
+    : `<div class="ring"><svg viewBox="0 0 240 240" aria-hidden="true">${track(94, 26)}</svg><div class="mid"><span class="soft">${buying ? 'Kupiono' : 'Zużyto'}</span><b class="big">${bigNum(0)}</b></div></div><p class="soft center">${buying ? 'Brak zakupów w tym okresie.' : 'Brak zużycia w tym okresie.'}</p>`}</div>
+  <div class="tiles">${buying
+    ? tile('Wydatki', zl(spent), `zakupy: ${buys.length}`) + tile('Średnio za gram', priced.length ? zl(Math.round(spent / sum(priced, x => x.grams) * 100) / 100) : '–', priced.length < buys.length ? 'część zakupów bez ceny' : '')
+    : tile('Średnio dziennie', n ? g(total / n) : '–', ofDays) + tile('Dni przerwy', n ? n - usedDays : '–', ofDays)}</div></div>`;
 }
+// Barwy mówią, co widać: odcienie pomarańczowego to zużycie, zielonego to zakupy.
 const SHADES = {
-  ziolo: ['#14c96c', '#9dffdc', '#0c7d5b', '#4be3e0', '#1f8f3f', '#35604c'],
-  hasz: ['#ece27a', '#94803a', '#fff8d0', '#c4ad4e', '#66592c', '#57584a']
+  out: ['#e8691c', '#ffcf9e', '#9c3f0e', '#ff9d52', '#7a5238', '#c98f63'],
+  in: ['#14c96c', '#b4ffdf', '#0c7d5b', '#4be3e0', '#1f8f3f', '#35604c']
 };
-function donut(parts, total) {
+function donut(parts, total, title) {
   // Przerwa między wycinkami; bardzo małe wycinki zostają widoczne.
   const gap = parts.length > 1 ? .008 : 0; let at = 0;
   const arcs = parts.map(p => { const f = p.v / total, h = arc(94, at + gap / 2, Math.max(.004, f - gap), p.color, 26); at += f; return h; }).join('');
   const pct = v => { const n = Math.round(v / total * 100); return n ? n + '%' : '<1%'; };
-  return `<div class="ring"><svg viewBox="0 0 240 240" role="img" aria-label="Podział zużycia. Wartości są na liście poniżej.">${arcs}</svg><div class="mid"><span class="soft">Zużycie</span><b class="big">${bigNum(total)}</b></div></div>
-    <div class="parts">${parts.map(p => `<div class="${p.type || ''}">${p.type ? mark(p.type) : `<i class="dot" style="--c:${p.color}"></i>`}<span class="grow">${esc(p.name)}</span><span class="soft num">${g(p.v)}</span><b class="num">${pct(p.v)}</b></div>`).join('')}</div>`;
+  return `<div class="ring"><svg viewBox="0 0 240 240" role="img" aria-label="${title}: podział. Wartości są na liście poniżej.">${arcs}</svg><div class="mid"><span class="soft">${title}</span><b class="big">${bigNum(total)}</b></div></div>
+    <div class="parts">${parts.map(p => `<div><i class="dot" style="--c:${p.color}"></i><span class="grow">${esc(p.name)}</span><span class="soft num">${g(p.v)}</span><b class="num">${pct(p.v)}</b></div>`).join('')}</div>`;
 }
-function chart(data, types, unit) {
+function chart(data, colors, unit, what) {
   const W = 340, H = 180, L = 34, B = 22, T = 10, ph = H - B - T, max = Math.max(...data.map(d => sum(d.v, x => x)));
   const pow = 10 ** Math.floor(Math.log10(max)), top = [1, 2, 4, 5, 10].map(x => x * pow).find(x => x >= max - 1e-9);
   const step = (W - L) / data.length, bw = Math.min(24, Math.max(4, step * 0.68)), y = v => T + ph * (1 - v / top);
@@ -270,14 +277,14 @@ function chart(data, types, unit) {
     d.v.forEach((v, j) => {
       if (!v) return;
       const h = Math.max(1.5, v / top * ph - (j !== lastIdx ? 2 : 0)), t = base - h, q = j === lastIdx ? Math.min(4, bw / 2, h) : 0;
-      out += `<path fill="var(--${types[j]})" d="M${x},${base}V${t + q}Q${x},${t} ${x + q},${t}H${x + bw - q}Q${x + bw},${t} ${x + bw},${t + q}V${base}Z"/>`;
+      out += `<path fill="${colors[j]}" d="M${x},${base}V${t + q}Q${x},${t} ${x + q},${t}H${x + bw - q}Q${x + bw},${t} ${x + bw},${t + q}V${base}Z"/>`;
       base -= v / top * ph;
     });
     // Etykiety liczone od końca, żeby najnowszy okres był zawsze podpisany.
     if ((data.length - 1 - i) % every === 0) out += `<text x="${Math.min(L + step * (i + .5), W - 14)}" y="${H - 5}" text-anchor="middle">${short(d.a)}</text>`;
     return out + `<rect data-act="bar" data-v="${i}" x="${L + step * i}" y="0" width="${step}" height="${H}" fill="transparent"/>`;
   }).join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Zużycie w gramach. Dokładne wartości są w tabeli poniżej.">${grid}${bars}</svg>`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${what} w gramach. Dokładne wartości są w tabeli poniżej.">${grid}${bars}</svg>`;
 }
 
 /* ---------- Arkusze ---------- */
@@ -386,6 +393,8 @@ const acts = {
   tab: v => { tab = v; selected = null; histLimit = 60; render(true); scrollTo(0, 0); },
   period: v => { period = v; selected = null; render(true); },
   filter: v => { filter = v; selected = null; render(true); },
+  mode: v => { mode = v; selected = null; render(true); },
+  histfilter: v => { histFilter = v; histLimit = 60; render(); },
   bar: v => { selected = selected === +v ? null : +v; render(); },
   more: () => { histLimit += 100; render(); },
   use: () => useSheet(), jar: v => useSheet(v),
